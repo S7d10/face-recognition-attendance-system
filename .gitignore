@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.DS_Store
+.pytest_cache/
+Training_images/*
+!Training_images/.gitkeep
+output/*
+!output/.gitkeep
+*.xlsx
+
+attendance.sqlite3*

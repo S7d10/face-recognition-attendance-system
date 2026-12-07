@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نظام الحضور</title>
+<link rel="stylesheet" href="/static/portal.css">
+</head>
+<body>
+<div class="shell">
+<div class="brand"><span class="brand-icon" aria-hidden="true">✓</span><span>نظام الحضور الذكي</span></div>
+{% if not user %}
+<main class="login-layout">
+<div class="login-panel card">
+{% if request.query_params.get('registered') %}<p class="notice" role="status">تم إنشاء حسابك. سجّل الدخول لإضافة صورتك.</p>{% endif %}
+<h1>تسجيل الدخول</h1>
+{% if request.query_params.get('login_error') == 'credentials' %}
+<p class="form-error" role="alert">تحقّق من اسم المستخدم وكلمة المرور.</p>
+{% elif request.query_params.get('login_error') == 'role' %}
+<p class="form-error" role="alert">اختر نوع الحساب الصحيح، موظف أو مسؤول.</p>
+{% endif %}
+<form action="/login" method="post">
+<fieldset class="roles">
+<legend>نوع الحساب</legend>
+<label><input type="radio" name="role" value="employee" checked><span>موظف</span></label>
+<label><input type="radio" name="role" value="admin"><span>مسؤول</span></label>
+</fieldset>
+<label>اسم المستخدم <input name="username" autocomplete="username" maxlength="64" required></label>
+<label>كلمة المرور <input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+<button class="primary">تسجيل الدخول</button>
+</form>
+<details>
+<summary>إنشاء حساب موظف جديد</summary>
+<form action="/register" method="post">
+<label>الاسم الكامل <input name="name" autocomplete="name" maxlength="100" required></label>
+<label>اسم المستخدم <input name="username" autocomplete="username" minlength="3" maxlength="64" required></label>
+<label>كلمة المرور <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+<button class="primary">إنشاء الحساب</button>
+</form>
+</details>
+</div>
+<aside class="welcome">
+<img src="/static/face-scan.webp" alt="توضيح للتعرّف على الوجه">
+<h2>الحضور والانصراف</h2>
+<p>تابع سجلات الدوام من حسابك، أو أدِر جلسات الحضور من لوحة المسؤول.</p>
+</aside>
+</main>
+{% else %}
+<header class="page-header"><div>
+<h1>{{ 'لوحة المسؤول' if user.role == 'admin' else 'حساب الموظف' }}</h1>
+<p>{{ user.name }}</p></div>
+<form action="/logout" method="post"><button>تسجيل الخروج</button></form>
+</header>
+{% if user.role == 'admin' %}
+<main class="dashboard"><section id="attendance" class="card">
+<h2>تسجيل الحضور بالكاميرا</h2>
+<form id="attendance-form">
+<label for="attendance-location">موقع الكاميرا (اختياري)</label>
+<input id="attendance-location" maxlength="100" placeholder="مثال: استقبال الفرع">
+<label for="attendance-mode">نوع الجلسة</label>
+<select id="attendance-mode"><option value="arrival">تسجيل الحضور</option><option value="departure">تسجيل الانصراف</option></select>
+<label for="attendance-stop-at">وقت الإيقاف اليوم بتوقيت السعودية (اختياري)</label>
+<input id="attendance-stop-at" type="time" step="60">
+<button class="primary" id="attendance-start">تشغيل الكاميرا</button>
+<button id="attendance-stop" type="button" hidden>إنهاء الجلسة وحفظ السجل</button>
+</form>
+<p id="attendance-status" role="status"></p>
+<img id="attendance-preview" alt="بث كاميرا الحضور" width="640" hidden style="max-width:100%;height:auto">
+<a id="attendance-report" href="/api/report" hidden>تحميل تقرير Excel</a>
+</section>
+<script src="/static/attendance.js" defer></script>
+<section class="card" id="employees"><h2>الموظفون</h2>
+<p>تظهر الحسابات هنا بعد التسجيل من واجهة الموظفين.</p>
+{% set photo_labels = {'missing':'بانتظار رفع الصورة', 'pending':'بانتظار الاعتماد', 'approved':'معتمدة', 'rejected':'حُذفت الصورة'} %}
+<script src="/static/employees.js" defer></script>
+{% if employees %}
+<label for="employee-search">البحث عن موظف</label>
+<input id="employee-search" type="search" placeholder="الاسم أو اسم المستخدم" autocomplete="off">
+<p id="employee-no-results" role="status" hidden>ما فيه موظف مطابق للبحث.</p>
+<ul class="employee-list" aria-label="الموظفون">
+{% for employee in employees %}
+<li class="employee-row">
+<div class="employee-main">
+<div class="employee-identity"><strong class="employee-name">{{ employee.name }}</strong><span class="employee-username" dir="auto">{{ employee.username }}</span></div>
+<span class="employee-photo-status">{{ photo_labels[employee.photo_status] }}</span>
+{% if employee.photo_status == 'pending' %}
+<form class="employee-review" data-employee-id="{{ employee.id }}">
+<input type="hidden" name="version" value="{{ employee.photo_version }}">
+<button name="action" value="approve">اعتماد الصورة</button>
+<p class="employee-feedback" role="status"></p>
+</form>
+{% endif %}
+<form class="employee-delete" data-employee-id="{{ employee.id }}">
+<button class="delete-account">حذف الحساب</button>
+<p class="employee-feedback" role="status"></p>
+</form>
+</div>
+<div class="employee-image-actions">
+{% if employee.enrolled %}
+<img class="avatar" src="/employee-photo/{{ employee.id }}" alt="صورة {{ employee.name }}" loading="lazy">
+{% else %}
+<span class="avatar employee-placeholder" aria-hidden="true">{{ employee.name[:1] }}</span>
+{% endif %}
+<button type="button" class="photo-toggle" aria-expanded="false" aria-controls="photo-{{ employee.id }}">تغيير الصورة</button>
+</div>
+<div class="employee-image-panel" id="photo-{{ employee.id }}" hidden>
+<form class="employee-photo" data-employee-id="{{ employee.id }}">
+<label><span class="visually-hidden">صورة {{ employee.name }}</span><input type="file" accept="image/jpeg,image/png" required></label>
+<button>حفظ الصورة</button>
+<p class="employee-feedback" role="status"></p>
+</form>
+{% if employee.enrolled %}
+<form class="employee-review" data-employee-id="{{ employee.id }}">
+<input type="hidden" name="version" value="{{ employee.photo_version }}">
+<button name="action" value="remove">حذف الصورة</button>
+<p class="employee-feedback" role="status"></p>
+</form>
+{% endif %}
+</div>
+</li>
+{% endfor %}
+</ul>
+{% else %}<p>ما فيه حسابات موظفين مسجّلة.</p>{% endif %}</section>
+{% else %}
+<main class="dashboard">
+<section class="card profile">
+<h2>صورة التعرّف</h2>
+{% if photo_info.enrolled %}<img class="avatar" src="/employee-photo/{{ user.id }}" alt="صورتك">{% endif %}
+{% if photo_info.photo_status == 'approved' %}
+<p>صورتك معتمدة. إذا رفعت صورة بديلة، تحتاج اعتماد المسؤول مرة ثانية.</p>
+{% elif photo_info.photo_status == 'pending' %}
+<p>صورتك بانتظار اعتماد المسؤول. تقدر تستبدلها إذا احتجت.</p>
+{% elif photo_info.photo_status == 'rejected' %}
+<p>المسؤول حذف الصورة السابقة. ارفع صورة جديدة واضحة فيها وجهك.</p>
+{% else %}
+<p>ارفع صورة JPG أو PNG فيها وجهك بوضوح عشان يراجعها المسؤول.</p>
+{% endif %}
+<form id="photo-form">
+<label>صورتك <input id="photo" type="file" accept="image/jpeg,image/png" required></label>
+<button>حفظ الصورة</button>
+</form>
+<p id="photo-status" role="status"></p>
+</section>
+<section class="card weekly"><h2>ملخص الأسبوع</h2>
+{% if rows %}
+{% set attendance_percent = (100 * present / rows|length)|round(1) %}
+<div class="week-summary">
+<div class="ring" style="--progress: {{ attendance_percent }}%" aria-label="نسبة الحضور {{ attendance_percent }} بالمئة"><div><strong>{{ attendance_percent }}٪</strong><span>الحضور</span></div></div>
+<div class="totals"><div><span class="dot present"></span> الحضور <strong>{{ present }} يوم</strong></div>
+<div><span class="dot absent"></span> الغياب <strong>{{ absent }} يوم · {{ (100 * absent / rows|length)|round(1) }}٪</strong></div></div>
+</div>
+<p>النسب محسوبة من أيام جلسات الحضور المكتملة، من الأحد إلى اليوم.</p>
+{% else %}<p>ما فيه أيام مسجّلة لحسابك هذا الأسبوع.</p>{% endif %}</section>
+<script>
+const form = document.getElementById('photo-form');
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = form.querySelector('button');
+  const status = document.getElementById('photo-status');
+  button.disabled = true;
+  try {
+    const file = document.getElementById('photo').files[0];
+    const response = await fetch('/photo', {method:'POST', body:file});
+    if (!response.ok) {
+      const body = await response.json();
+      throw new Error(body.detail);
+    }
+    location.reload();
+  } catch (error) {
+    status.textContent = error.message;
+    button.disabled = false;
+  }
+});
+</script>
+{% endif %}
+<section class="card ledger"><h2>سجل الحضور والغياب هذا الأسبوع</h2>
+{% if rows %}
+<div class="table-wrap"><table>
+<thead><tr>{% if user.role == 'admin' %}<th>الموظف</th>{% endif %}<th>اليوم</th><th>الحالة</th><th>وقت الحضور</th><th>وقت الانصراف</th>{% if user.role == "admin" %}<th>موقع الحضور</th><th>موقع الانصراف</th>{% endif %}</tr></thead>
+<tbody>{% for row in rows %}
+<tr>{% if user.role == 'admin' %}<td>{{ row.name }}</td>{% endif %}<td><time datetime="{{ row.day }}">{{ row.day }}</time></td>
+<td><span class="status"><span class="dot {{ 'present' if row.arrival else 'absent' }}"></span>{{ 'حاضر' if row.arrival else 'غائب' }}</span></td>
+<td>{{ row.arrival or '—' }}</td><td>{{ row.departure or '—' }}</td>
+{% if user.role == 'admin' %}<td>{{ row.location }}</td><td>{{ row.departure_location or '—' }}</td>{% endif %}</tr>
+{% endfor %}</tbody>
+</table></div>
+{% else %}<p>ما فيه سجلات لهذا الأسبوع.</p>{% endif %}</section></main>
+{% endif %}
+</div>
+</body>
+</html>
