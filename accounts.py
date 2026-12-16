@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import os
 import secrets
 import sqlite3
 import time
@@ -9,8 +10,43 @@ from pathlib import Path
 
 from fastapi import HTTPException, Request
 
-DB = Path(__file__).with_name('attendance.sqlite3')
+BASE = Path(__file__).resolve().parent
+ENV_FILE = BASE / '.env'
+
+
+def load_env(path=ENV_FILE):
+    """Read KEY=VALUE lines from .env into the environment (values already set win)."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding='utf-8-sig').splitlines():
+        line = line.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        key, value = line.split('=', 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+def set_env_values(values, path=ENV_FILE):
+    """Write or replace KEY=VALUE lines in .env, keeping every other line as it is."""
+    lines = path.read_text(encoding='utf-8-sig').splitlines() if path.exists() else []
+    done = set()
+    for i, line in enumerate(lines):
+        key = line.split('=', 1)[0].strip()
+        if '=' in line and not line.lstrip().startswith('#') and key in values:
+            lines[i] = f'{key}={values[key]}'
+            done.add(key)
+    lines += [f'{k}={v}' for k, v in values.items() if k not in done]
+    path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    for k, v in values.items():
+        os.environ[k] = v
+
+
+load_env()
+DB = Path(os.getenv('DATABASE_FILE') or BASE / 'attendance.sqlite3')
+if not DB.is_absolute():
+    DB = BASE / DB
 COOKIE = 'attendance_session'
+SESSION_SECONDS = int(float(os.getenv('SESSION_HOURS', '8')) * 3600)
 
 
 @contextmanager
@@ -96,20 +132,65 @@ def weekly_records(db, user_id=None):
     return db.execute(query + ' ORDER BY records.day DESC, name', args).fetchall()
 
 
-if __name__ == '__main__':
-    from getpass import getpass
+def has_admin():
+    with database() as db:
+        return db.execute("SELECT 1 FROM users WHERE role = 'admin'").fetchone() is not None
 
+
+def sync_admin():
+    """Keep the administrator account in .env and in the database the same.
+
+    .env holds ADMIN_USERNAME, ADMIN_NAME and ADMIN_PASSWORD_HASH (never the plain password).
+    Returns True when an administrator account is ready.
+    """
+    username = os.getenv('ADMIN_USERNAME', '').strip().casefold()
+    name = os.getenv('ADMIN_NAME', '').strip() or username
+    stored = os.getenv('ADMIN_PASSWORD_HASH', '').strip()
+    with database() as db:
+        if username and ':' in stored:
+            row = db.execute('SELECT id, role FROM users WHERE username = ?', (username,)).fetchone()
+            if row is None:
+                db.execute('INSERT INTO users(username,name,password,role) VALUES (?,?,?,?)',
+                           (username, name, stored, 'admin'))
+            elif row['role'] == 'admin':
+                db.execute('UPDATE users SET name = ?, password = ? WHERE id = ?', (name, stored, row['id']))
+            else:
+                raise SystemExit(f'"{username}" in .env belongs to an employee account. Choose another ADMIN_USERNAME.')
+            return True
+        admin = db.execute("SELECT username, name, password FROM users WHERE role = 'admin' ORDER BY id LIMIT 1").fetchone()
+    if admin is not None:  # an admin made before .env existed: copy it into .env
+        set_env_values({'ADMIN_USERNAME': admin['username'], 'ADMIN_NAME': admin['name'],
+                        'ADMIN_PASSWORD_HASH': admin['password']})
+        return True
+    return False
+
+
+def set_admin():
+    """Ask for the administrator details and save them to .env and the database."""
+    from getpass import getpass
     username = input('Admin username: ').strip().casefold()
     name = input('Admin display name: ').strip()
-    password = getpass('Password (12 or more characters): ')
+    password = getpass('Password (12 or more characters, hidden while typing): ')
     if not username or not name or not 12 <= len(password) <= 128:
-        raise SystemExit('Invalid admin details.')
+        raise SystemExit('Invalid admin details: fill every field and use 12 or more characters.')
     with database() as db:
-        try:
-            db.execute('INSERT INTO users(username,name,password,role) VALUES (?,?,?,?)',
-                       (username, name, password_hash(password), 'admin'))
-        except sqlite3.IntegrityError:
-            raise SystemExit('That username already exists.')
+        taken = db.execute("SELECT 1 FROM users WHERE username = ? AND role != 'admin'", (username,)).fetchone()
+    if taken:
+        raise SystemExit('That username belongs to an employee account. Choose another one.')
+    old = os.getenv('ADMIN_USERNAME', '').strip().casefold()
+    set_env_values({'ADMIN_USERNAME': username, 'ADMIN_NAME': name, 'ADMIN_PASSWORD_HASH': password_hash(password)})
+    if old and old != username:
+        with database() as db:
+            db.execute("UPDATE users SET username = ? WHERE username = ? AND role = 'admin'", (username, old))
+    sync_admin()
+    print('Administrator account saved in .env and in the database.')
 
 
-
+if __name__ == '__main__':
+    import sys
+    if '--ensure-admin' in sys.argv:
+        if sync_admin():
+            print(f"Administrator account ready: {os.getenv('ADMIN_USERNAME')}")
+            raise SystemExit(0)
+        print('No administrator account yet. Create it now:')
+    set_admin()

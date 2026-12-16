@@ -57,7 +57,7 @@ def run_attendance(known_faces=None, display_names=None, on_frame=None, stop_eve
     names, encodings = known_faces if known_faces is not None else load_known_faces()
     if not encodings:
         raise RuntimeError('No valid training images. Add consented single-face images to Training_images/.')
-    camera = cv2.VideoCapture(0)
+    camera = cv2.VideoCapture(int(os.getenv('CAMERA_INDEX', '0')))
     if not camera.isOpened():
         camera.release()
         raise RuntimeError('Cannot access webcam. Check permissions and camera connection.')

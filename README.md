@@ -2,6 +2,26 @@
 
 Local graduation-project demo for recording employee arrivals and departures from a webcam. Employees register and submit a reference photo. Administrators approve photos, run attendance sessions, review records, and export Excel reports.
 
+## Screenshots
+
+| Sign in | Admin dashboard |
+|---|---|
+| ![Sign-in page](docs/screenshots/login.jpg) | ![Admin dashboard](docs/screenshots/admin_dashboard.jpg) |
+
+| Project page (`/project`) |
+|---|
+| ![Project page](docs/screenshots/project_page.jpg) |
+
+Names and times in the screenshots are fictional sample data.
+
+## Quick start on Windows
+
+Double-click `start.bat`. The first run creates the Python 3.10 environment, installs the libraries and asks you to create the administrator account. Then the dashboard opens at http://127.0.0.1:8000 and the project page at http://127.0.0.1:8000/project. Keep the black window open while you use the system.
+
+## Settings and the administrator account (.env)
+
+Settings live in a `.env` file beside the code, the same way as the Sales AI Platform project. `start.bat` creates it from `.env.example` on the first run. It holds the administrator account (`ADMIN_USERNAME`, `ADMIN_NAME`, `ADMIN_PASSWORD_HASH`; the password is stored as a scrypt hash, never as text), the camera number, the match tolerance, the session length and the database file. To change the administrator name or password, double-click `change-admin.bat`. `.env` is listed in `.gitignore`: keep it out of the repository.
+
 ## Windows setup
 
 The prebuilt setup below targets Windows x64 with CPython 3.10. Download and extract the source code, then open PowerShell in the project folder. Use a path with ASCII characters, such as `C:\Projects\attendance`, so dlib can open its model files.

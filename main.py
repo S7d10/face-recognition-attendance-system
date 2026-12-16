@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from accounts import (COOKIE, admin_required, current_user, database, password_hash,
+from accounts import (COOKIE, SESSION_SECONDS, admin_required, current_user, database, password_hash,
                       token_digest, verify_password, weekly_records)
 from face_attendance import create_report, run_attendance
 
@@ -150,6 +150,11 @@ def home(request: Request):
     return templates.TemplateResponse(request=request, name='accounts.html')
 
 
+@app.get('/project')
+def project_page():
+    return FileResponse(BASE / 'static' / 'project.html', media_type='text/html')
+
+
 def create_employee(username, password, name):
     if not (3 <= len(username) <= 64 and 1 <= len(name) <= 100 and 12 <= len(password) <= 128):
         raise HTTPException(400, 'تحقق من الاسم واسم المستخدم وطول كلمة المرور (١٢ حرفًا على الأقل)')
@@ -180,9 +185,9 @@ async def login(request: Request):
         token = secrets.token_urlsafe(32)
         db.execute('DELETE FROM sessions WHERE expires <= ?', (int(time.time()),))
         db.execute('INSERT INTO sessions VALUES (?, ?, ?)',
-                   (token_digest(token), user['id'], int(time.time()) + 28800))
+                   (token_digest(token), user['id'], int(time.time()) + SESSION_SECONDS))
     response = RedirectResponse('/', 303)
-    response.set_cookie(COOKIE, token, max_age=28800, httponly=True, samesite='lax',
+    response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True, samesite='lax',
                         secure=request.url.scheme == 'https')
     return response
 
