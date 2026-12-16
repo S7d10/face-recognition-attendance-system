@@ -4,47 +4,87 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>نظام الحضور</title>
 <link rel="stylesheet" href="/static/portal.css">
+{% if not user %}<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="/static/auth.css">{% endif %}
 </head>
-<body>
-<div class="shell">
-<div class="brand"><span class="brand-icon" aria-hidden="true">✓</span><span>نظام الحضور الذكي</span></div>
+<body class="{{ 'auth' if not user else 'app' }}">
 {% if not user %}
-<main class="login-layout">
-<div class="login-panel card">
-{% if request.query_params.get('registered') %}<p class="notice" role="status">تم إنشاء حسابك. سجّل الدخول لإضافة صورتك.</p>{% endif %}
+<div class="auth-split">
+<section class="auth-side-form">
+<header class="auth-top">
+<div class="auth-brand"><span class="auth-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span><b>نظام الحضور والانصراف</b><small>بالتعرّف على الوجه</small></span></div>
+<a class="auth-about" href="/project">عن النظام</a>
+</header>
+<main class="auth-main" id="main">
+<div class="auth-card">
 <h1>تسجيل الدخول</h1>
+<p class="auth-lead">ادخل ببيانات حسابك لمتابعة الحضور والانصراف.</p>
+{% if request.query_params.get('registered') %}<p class="auth-msg ok" role="status">تم إنشاء حسابك. سجّل الدخول لإضافة صورتك.</p>{% endif %}
 {% if request.query_params.get('login_error') == 'credentials' %}
-<p class="form-error" role="alert">تحقّق من اسم المستخدم وكلمة المرور.</p>
+<p class="auth-msg bad" role="alert">تحقّق من اسم المستخدم وكلمة المرور.</p>
 {% elif request.query_params.get('login_error') == 'role' %}
-<p class="form-error" role="alert">اختر نوع الحساب الصحيح، موظف أو مسؤول.</p>
+<p class="auth-msg bad" role="alert">اختر نوع الحساب الصحيح، موظف أو مسؤول.</p>
 {% endif %}
-<form action="/login" method="post">
-<fieldset class="roles">
-<legend>نوع الحساب</legend>
+<form action="/login" method="post" class="auth-form">
+<fieldset class="auth-roles">
+<legend class="visually-hidden">نوع الحساب</legend>
 <label><input type="radio" name="role" value="employee" checked><span>موظف</span></label>
 <label><input type="radio" name="role" value="admin"><span>مسؤول</span></label>
 </fieldset>
-<label>اسم المستخدم <input name="username" autocomplete="username" maxlength="64" required></label>
-<label>كلمة المرور <input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
-<button class="primary">تسجيل الدخول</button>
+<label class="auth-field"><span>اسم المستخدم</span><input name="username" autocomplete="username" maxlength="64" required dir="auto"></label>
+<label class="auth-field"><span>كلمة المرور</span>
+<span class="auth-pass"><input name="password" type="password" autocomplete="current-password" maxlength="128" required dir="auto"><button type="button" class="auth-show" aria-pressed="false">إظهار</button></span></label>
+<button class="auth-submit">تسجيل الدخول</button>
 </form>
-<details>
-<summary>إنشاء حساب موظف جديد</summary>
-<form action="/register" method="post">
-<label>الاسم الكامل <input name="name" autocomplete="name" maxlength="100" required></label>
-<label>اسم المستخدم <input name="username" autocomplete="username" minlength="3" maxlength="64" required></label>
-<label>كلمة المرور <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
-<button class="primary">إنشاء الحساب</button>
+<details class="auth-new">
+<summary>موظف جديد؟ أنشئ حسابك</summary>
+<form action="/register" method="post" class="auth-form">
+<label class="auth-field"><span>الاسم الكامل</span><input name="name" autocomplete="name" maxlength="100" required></label>
+<label class="auth-field"><span>اسم المستخدم</span><input name="username" autocomplete="username" minlength="3" maxlength="64" required dir="auto"></label>
+<label class="auth-field"><span>كلمة المرور</span>
+<span class="auth-pass"><input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required dir="auto"><button type="button" class="auth-show" aria-pressed="false">إظهار</button></span>
+<small>١٢ حرفًا على الأقل.</small></label>
+<button class="auth-submit secondary">إنشاء الحساب</button>
 </form>
 </details>
 </div>
-<aside class="welcome">
-<img src="/static/face-scan.webp" alt="توضيح للتعرّف على الوجه">
-<h2>الحضور والانصراف</h2>
-<p>تابع سجلات الدوام من حسابك، أو أدِر جلسات الحضور من لوحة المسؤول.</p>
-</aside>
 </main>
+<footer class="auth-foot">يعمل النظام على هذا الجهاز، وبيانات الحضور محفوظة فيه.</footer>
+</section>
+<aside class="auth-side-prod" aria-label="لمحة عن النظام">
+<div class="auth-prod">
+<h2>الحضور يُسجَّل من الكاميرا،<br>لا من الورق</h2>
+<p>المسؤول يشغّل جلسة الحضور صباحًا، والنظام يسجّل وقت وصول كل موظف ويصدّر تقرير Excel للحاضرين والغائبين.</p>
+<div class="auth-shot" aria-hidden="true">
+<span class="auth-sample">مثال توضيحي</span>
+<div class="pv">
+<div class="pv-head"><b>سجل اليوم</b><span>الأحد</span></div>
+<ul class="pv-list">
+<li><span><i></i>تركي الغامدي</span><time>07:41:09</time></li>
+<li><span><i></i>ماجد العمري</span><time>07:52:33</time></li>
+<li class="now"><span><i></i>فيصل الشهري</span><time>07:58:12</time></li>
+<li><span><i class="off"></i>عبدالله القحطاني</span><time>—</time></li>
+</ul>
+</div>
+<div class="pv-kpis">
+<div class="pv"><span>حضروا اليوم</span><b>5 من 7</b><small>قبل 08:05</small></div>
+<div class="pv"><span>آخر تسجيل</span><b dir="ltr">07:58:12</b><small>فيصل الشهري</small></div>
+<div class="pv"><span>نسبة الأسبوع</span><b>80%</b><small>الأحد إلى اليوم</small></div>
+</div>
+</div>
+</div>
+</aside>
+</div>
+<script>
+document.querySelectorAll('.auth-show').forEach((b) => b.addEventListener('click', () => {
+  const input = b.previousElementSibling, show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  b.textContent = show ? 'إخفاء' : 'إظهار';
+  b.setAttribute('aria-pressed', String(show));
+}));
+</script>
 {% else %}
+<div class="shell">
+<div class="brand"><span class="brand-icon" aria-hidden="true">✓</span><span>نظام الحضور الذكي</span></div>
 <header class="page-header"><div>
 <h1>{{ 'لوحة المسؤول' if user.role == 'admin' else 'حساب الموظف' }}</h1>
 <p>{{ user.name }}</p></div>
@@ -185,6 +225,6 @@ form.addEventListener('submit', async event => {
 </table></div>
 {% else %}<p>ما فيه سجلات لهذا الأسبوع.</p>{% endif %}</section></main>
 {% endif %}
-</div>
+{% if user %}</div>{% endif %}
 </body>
 </html>
