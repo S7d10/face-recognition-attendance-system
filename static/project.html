@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-type="software">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="page-type" content="software">
+<meta name="site-kind" content="software">
+<title>نظام الحضور والانصراف بالتعرّف على الوجه</title>
+<meta name="description" content="كاميرا واحدة تسجّل وقت وصول كل موظف وانصرافه، والمسؤول يعتمد الصور ويصدّر تقرير Excel فيه ورقتان: الحاضرون والغائبون. مشروع تخرج بلغة Python وOpenCV.">
+<meta property="og:title" content="نظام الحضور والانصراف بالتعرّف على الوجه">
+<meta property="og:description" content="تسجيل الحضور والانصراف من كاميرا واحدة، مع اعتماد صور الموظفين وتقرير Excel للحاضرين والغائبين.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="/static/face-scan.webp">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f6f7f5">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f8f74'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11.5' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!--
+  تصميم الصفحة: قواعد taste-skill (قسم لكل شاشة، واجهة المنتج الحقيقية في البطل، حواف متساوية، حركة دخول للبطل ولحظة واحدة)
+  مع قواعد landing-page-design (ترتيب الأقسام، سلم خطوط Tailwind، مسافات ثابتة، تدرج على عنوان البطل فقط، قسم الشعار كلمة كلمة).
+  الخط: IBM Plex Sans Arabic وحده. التمييز: أخضر نعناعي من واجهة النظام نفسه.
+-->
+<style>
+:root {
+  --bg: #f6f7f5;
+  --surface: #ffffff;
+  --ink: #0d1726;
+  --muted: #5a6472;
+  --rule: #e3e6ea;
+  --accent: #0f8f74;
+  --accent-ink: #0b6e59;
+  --accent-soft: #e2f4ef;
+  /* ألوان واجهة النظام الفعلية (portal.css) */
+  --app-bg: #0a1120;
+  --app-panel: #132035;
+  --app-border: #2d425f;
+  --app-muted: #b2c3dd;
+  --app-mint: #71e5c7;
+  --app-absent: #fb9a97;
+  --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-xl: 24px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --wrap: 1200px;
+  --pad: 32px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 80px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+  font-size: 16px; line-height: 24px; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { text-wrap: balance; font-weight: 600; }
+p { text-wrap: pretty; }
+img { display: block; max-width: 100%; }
+a { color: inherit; }
+svg.i { width: 20px; height: 20px; flex: none; }
+.wrap { width: 100%; max-width: calc(var(--wrap) + var(--pad) * 2); margin-inline: auto; padding-inline: var(--pad); }
+.skip { position: absolute; inset-inline-start: 16px; top: -64px; z-index: 100; background: var(--ink); color: #fff; padding: 12px 16px; border-radius: var(--r-sm); text-decoration: none; font-weight: 600; transition: top .3s var(--ease); }
+.skip:focus { top: 16px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+
+/* text styles (Heading / Title / Body / Button / Caption) */
+.heading-1 { font-size: 60px; line-height: 60px; font-weight: 600; }
+.heading-2 { font-size: 48px; line-height: 48px; font-weight: 600; }
+.heading-3 { font-size: 36px; line-height: 40px; font-weight: 600; }
+.title-1 { font-size: 20px; line-height: 28px; font-weight: 500; }
+.title-3 { font-size: 16px; line-height: 24px; font-weight: 500; }
+.body-2 { font-size: 16px; line-height: 24px; font-weight: 500; }
+.body-3 { font-size: 16px; line-height: 24px; font-weight: 400; }
+.body-lg { font-size: 18px; line-height: 28px; }
+.caption-1 { font-size: 14px; line-height: 20px; font-weight: 500; }
+.caption-2 { font-size: 14px; line-height: 20px; font-weight: 400; }
+.caption-4 { font-size: 12px; line-height: 16px; font-weight: 500; }
+.muted { color: var(--muted); }
+
+/* ---------- buttons ---------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 12px 24px; border-radius: var(--r-sm);
+  font: inherit; font-size: 16px; line-height: 24px; font-weight: 600; text-decoration: none; cursor: pointer; border: 1px solid transparent;
+  transition: background-color .3s var(--ease), color .3s var(--ease), border-color .3s var(--ease), transform .3s var(--ease); }
+.btn:active { transform: scale(.98); }
+.btn-primary { background: var(--ink); color: #fff; }
+.btn-primary:hover { background: var(--accent-ink); }
+.btn-ghost { background: transparent; color: var(--ink); border-color: #c9cfd6; }
+.btn-ghost:hover { border-color: var(--ink); background: #fff; }
+.btn .arrow { transition: transform .3s var(--ease); }
+.btn:hover .arrow { transform: translateX(-4px); }
+.btn-sm { min-height: 40px; padding: 8px 16px; font-size: 14px; line-height: 20px; }
+.link { color: var(--accent-ink); font-weight: 600; text-decoration: none; background: linear-gradient(currentColor, currentColor) no-repeat 100% 100% / 0 1px; transition: background-size .3s var(--ease); }
+.link:hover { background-size: 100% 1px; }
+
+/* ---------- nav ---------- */
+.nav { position: fixed; top: 16px; inset-inline: 0; z-index: 50; pointer-events: none; }
+.nav .bar .btn-ghost { margin-inline-start: 8px; }
+.nav .bar { pointer-events: auto; margin-inline: auto; width: fit-content; max-width: calc(100% - 32px); display: flex; align-items: center; gap: 24px;
+  padding: 8px 8px 8px 8px; padding-inline-start: 16px; border-radius: var(--r-lg); background: rgba(255,255,255,.78);
+  border: 1px solid rgba(13,23,38,.08); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 8px 24px rgba(13,23,38,.06); }
+.mark { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; text-decoration: none; font-weight: 600; font-size: 16px; white-space: nowrap; }
+.mark .sq { width: 32px; height: 32px; border-radius: var(--r-sm); background: var(--accent); color: #fff; display: grid; place-items: center; }
+.mark .sq svg { width: 20px; height: 20px; }
+.nav ul { list-style: none; display: flex; gap: 4px; margin: 0; padding: 0; }
+.nav ul a { display: inline-flex; align-items: center; min-height: 40px; padding: 8px 12px; border-radius: var(--r-sm); text-decoration: none; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--muted);
+  transition: color .3s var(--ease), background-color .3s var(--ease); }
+.nav ul a:hover { color: var(--ink); background: rgba(13,23,38,.05); }
+.menu-btn { display: none; }
+
+/* ---------- sections ---------- */
+main > section { min-height: 100vh; min-height: 100svh; display: flex; align-items: center; padding-block: 96px; }
+main > section > .wrap { width: 100%; }
+.eyebrowless-head { max-width: 680px; }
+.sec-head { display: grid; gap: 16px; max-width: 680px; margin-bottom: 48px; }
+.sec-head p { color: var(--muted); }
+
+/* ---------- hero ---------- */
+.hero { padding-top: 120px !important; }
+.hero .wrap { display: grid; gap: 48px; }
+.hero-copy { display: grid; gap: 24px; justify-items: start; max-width: 680px; }
+.hero h1 { background: linear-gradient(to left, #000000, #666666); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: 8px; }
+.hero h1 span { display: block; }
+.hero .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.proof { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.proof svg { color: var(--accent); }
+
+/* app frame: the real admin dashboard, drawn in HTML */
+.app-frame { border-radius: var(--r-lg); background: #0b1322; padding: 8px; box-shadow: 0 32px 64px rgba(13,23,38,.18), 0 0 0 1px rgba(13,23,38,.08); direction: rtl; }
+.app-top { display: flex; align-items: center; gap: 12px; padding: 4px 8px 12px; }
+.app-top .dots { display: flex; gap: 8px; direction: ltr; }
+.app-top .dots i { width: 12px; height: 12px; border-radius: 999px; background: #2a3a52; display: block; }
+.app-top .url { flex: 1; max-width: 360px; margin-inline: auto; text-align: center; direction: ltr; font-size: 12px; line-height: 16px; color: #8aa0bd; background: #121d30; border-radius: var(--r-sm); padding: 4px 12px; }
+.app { background: var(--app-bg); border-radius: var(--r-sm); color: #eef4ff; padding: 24px; display: grid; gap: 16px; }
+.app-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.app-brand { display: flex; align-items: center; gap: 12px; font-weight: 600; }
+.app-brand b { width: 32px; height: 32px; border-radius: 8px; background: var(--app-mint); color: #0b2c28; display: grid; place-items: center; font-size: 16px; }
+.app-pill { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--app-mint); background: rgba(113,229,199,.12); padding: 4px 12px; border-radius: 999px; }
+.app-pill .live { width: 8px; height: 8px; border-radius: 999px; background: var(--app-mint); animation: blink 2.8s var(--ease) infinite; }
+.app-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; }
+.app-card { display: flex; flex-direction: column; background: var(--app-panel); border: 1px solid var(--app-border); border-radius: var(--r-md); padding: 16px; gap: 12px; }
+.app-card h3 { font-size: 14px; line-height: 20px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+.app-card h3 small { font-size: 12px; font-weight: 500; color: var(--app-muted); }
+.cam { position: relative; border-radius: 4px; overflow: hidden; aspect-ratio: 16 / 9; background: #04101f; }
+.cam img { width: 100%; height: 100%; object-fit: cover; object-position: 80% 40%; }
+.cam .box { position: absolute; top: 14%; right: 5%; width: 25%; height: 62%; border: 2px solid rgb(32,190,130); border-radius: 2px; animation: lock 3.6s var(--ease) infinite; }
+.cam .tag { position: absolute; top: calc(76% + 6px); right: 5%; font-size: 12px; line-height: 16px; font-weight: 600; color: #0b2c28; background: rgb(32,190,130); padding: 4px 8px; border-radius: 2px; white-space: nowrap; animation: tagin 3.6s var(--ease) infinite; }
+.cam .scan { position: absolute; inset-inline: 0; height: 2px; background: rgba(113,229,199,.7); box-shadow: 0 0 12px rgba(113,229,199,.9); top: 0; animation: scan 3.6s var(--ease) infinite; }
+.app-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.app-chip { font-size: 12px; line-height: 16px; color: var(--app-muted); border: 1px solid var(--app-border); border-radius: 999px; padding: 4px 12px; }
+.ledger { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ledger li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 8px 12px; border-radius: 8px; font-size: 14px; line-height: 20px; }
+.ledger li .t { direction: ltr; font-variant-numeric: tabular-nums; color: var(--app-muted); font-size: 12px; }
+.ledger .st { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 16px; }
+.ledger .st::before { content: ""; width: 8px; height: 8px; border-radius: 999px; background: var(--app-mint); }
+.ledger .st.off::before { background: var(--app-absent); }
+.ledger li.new { animation: rowflash 3.6s var(--ease) infinite; }
+.app-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.app-btn { font-size: 12px; line-height: 16px; font-weight: 600; padding: 8px 12px; border-radius: 4px; background: var(--app-mint); color: #0b2c28; }
+.app-btn.ghost { background: transparent; color: #eef4ff; border: 1px solid var(--app-border); }
+
+@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes scan { 0% { top: 0; opacity: 0; } 10% { opacity: 1; } 55% { top: 100%; opacity: .8; } 60%, 100% { top: 100%; opacity: 0; } }
+@keyframes lock { 0%, 40% { opacity: 0; transform: scale(1.08); } 55%, 92% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
+@keyframes tagin { 0%, 52% { opacity: 0; transform: translateY(4px); } 62%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes rowflash { 0%, 58% { background: transparent; } 66%, 88% { background: rgba(113,229,199,.12); } 100% { background: transparent; } }
+
+/* hero entrance, once on load */
+[data-enter] > * { opacity: 0; transform: translateY(24px); animation: enter .8s var(--ease) forwards; }
+[data-enter] > *:nth-child(2) { animation-delay: .08s; }
+[data-enter] > *:nth-child(3) { animation-delay: .16s; }
+[data-enter] > *:nth-child(4) { animation-delay: .24s; }
+.hero .app-frame { opacity: 0; transform: translateY(32px); animation: enter 1s var(--ease) .3s forwards; }
+@keyframes enter { to { opacity: 1; transform: none; } }
+
+/* ---------- problem / solution ---------- */
+.versus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.vs-card { border-radius: var(--r-xl); padding: 32px; display: grid; gap: 24px; align-content: start; border: 1px solid var(--rule); background: var(--surface); }
+.vs-card.after { background: var(--ink); color: #fff; border-color: var(--ink); }
+.vs-card .label { display: inline-flex; justify-self: start; font-size: 12px; line-height: 16px; font-weight: 600; padding: 4px 12px; border-radius: 999px; background: #eef0f2; color: var(--muted); }
+.vs-card.after .label { background: rgba(113,229,199,.14); color: var(--app-mint); }
+.vs-card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.vs-card li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; }
+.vs-card li svg { width: 24px; height: 24px; color: #a2aab4; }
+.vs-card.after li svg { color: var(--app-mint); }
+.vs-card.after .muted { color: #b8c4d4; }
+.paper { border: 1px dashed #cfd4da; border-radius: var(--r-md); padding: 16px; display: grid; gap: 8px; background: #fbfbfa; }
+.paper div { display: grid; grid-template-columns: minmax(0, 1fr) 64px 64px; gap: 8px; font-size: 14px; line-height: 20px; color: var(--muted); border-bottom: 1px solid #eceef0; padding-bottom: 8px; }
+.paper div:last-child { border-bottom: 0; padding-bottom: 0; }
+.paper .sig { font-style: normal; color: #9aa2ab; letter-spacing: 2px; }
+.paper .dup { color: #b4553a; }
+
+/* ---------- how it works ---------- */
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; counter-reset: step; }
+.step { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-xl); padding: 8px; display: grid; grid-template-rows: 248px 1fr; transition: transform .3s var(--ease), box-shadow .3s var(--ease); }
+.step:hover { transform: translateY(-2px); box-shadow: 0 16px 32px rgba(13,23,38,.08); }
+.step .shot { background: #f1f3f2; border-radius: var(--r-lg); padding: 24px; display: grid; place-items: center; }
+.step .txt { padding: 24px; display: grid; gap: 8px; align-content: start; }
+.step .num { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--accent-ink); }
+/* step fragments */
+.frag { width: 100%; max-width: 280px; background: var(--app-panel); color: #eef4ff; border-radius: var(--r-md); border: 1px solid var(--app-border); padding: 16px; display: grid; gap: 12px; font-size: 12px; line-height: 16px; }
+.frag .f-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.frag .avatar { width: 40px; height: 40px; border-radius: 999px; background: #22395a; display: grid; place-items: center; font-weight: 600; font-size: 14px; color: var(--app-mint); flex: none; }
+.frag .who { display: flex; align-items: center; gap: 12px; }
+.frag .who b { display: block; font-size: 14px; line-height: 20px; font-weight: 600; }
+.frag .who span { color: var(--app-muted); }
+.frag .pill { font-weight: 600; padding: 4px 8px; border-radius: 999px; background: rgba(251,154,151,.14); color: var(--app-absent); white-space: nowrap; }
+.frag .pill.ok { background: rgba(113,229,199,.14); color: var(--app-mint); }
+.frag .fbtn { text-align: center; font-weight: 600; padding: 8px; border-radius: 4px; background: var(--app-mint); color: #0b2c28; }
+.frag .fbtn.ghost { background: transparent; border: 1px solid var(--app-border); color: #eef4ff; }
+.frag .upload { border: 1px dashed var(--app-border); border-radius: 8px; padding: 16px; display: grid; place-items: center; gap: 8px; color: var(--app-muted); }
+.frag .upload svg { width: 24px; height: 24px; color: var(--app-mint); }
+.xls { width: 100%; max-width: 280px; background: #fff; border: 1px solid #d9dee3; border-radius: var(--r-md); overflow: hidden; font-size: 12px; line-height: 16px; direction: ltr; }
+.xls .xh { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #107c41; color: #fff; font-weight: 600; }
+.xls .xh svg { width: 16px; height: 16px; }
+.xls table { width: 100%; border-collapse: collapse; }
+.xls td, .xls th { border: 1px solid #e3e6ea; padding: 4px 8px; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.xls th { background: #f4f6f8; font-weight: 600; color: #4a5462; }
+.xls .tabs { display: flex; gap: 0; border-top: 1px solid #e3e6ea; background: #f4f6f8; }
+.xls .tabs span { padding: 4px 12px; color: #4a5462; }
+.xls .tabs span.on { background: #fff; color: #107c41; font-weight: 600; border-bottom: 2px solid #107c41; }
+
+/* ---------- tagline moment ---------- */
+.moment { background: var(--ink); color: #fff; }
+.moment .line { max-width: 880px; font-size: 48px; line-height: 60px; font-weight: 600; }
+.moment .w { color: rgba(255,255,255,.28); transition: color .5s var(--ease); }
+.moment .w.on { color: #fff; }
+.moment .w.hl.on { color: var(--app-mint); }
+
+/* ---------- features bento ---------- */
+.bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
+.tile { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-xl); padding: 32px; display: grid; gap: 24px; align-content: space-between; }
+.tile.w4 { grid-column: span 4; } .tile.w2 { grid-column: span 2; } .tile.w3 { grid-column: span 3; }
+.tile .tt { display: grid; gap: 8px; }
+.tile .ico { width: 40px; height: 40px; border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-ink); display: grid; place-items: center; }
+.tile .ico svg { width: 24px; height: 24px; }
+.tile.dark { background: var(--app-bg); border-color: var(--app-bg); color: #eef4ff; }
+.tile.dark .muted { color: var(--app-muted); }
+.tile.dark .ico { background: rgba(113,229,199,.12); color: var(--app-mint); }
+.session { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.session .fld { background: var(--app-panel); border: 1px solid var(--app-border); border-radius: var(--r-sm); padding: 12px; display: grid; gap: 4px; }
+.session .fld span { font-size: 12px; line-height: 16px; color: var(--app-muted); }
+.session .fld b { font-size: 14px; line-height: 20px; font-weight: 600; }
+.ring-wrap { display: flex; align-items: center; gap: 24px; }
+.ring { --p: 80; width: 112px; height: 112px; border-radius: 999px; flex: none; display: grid; place-items: center;
+  background: conic-gradient(var(--accent) calc(var(--p) * 1%), #e8ecee 0); }
+.ring div { width: 88px; height: 88px; border-radius: 999px; background: #fff; display: grid; place-items: center; text-align: center; }
+.ring b { font-size: 20px; line-height: 28px; font-weight: 600; display: block; }
+.ring span { font-size: 12px; line-height: 16px; color: var(--muted); }
+.ring-legend { display: grid; gap: 8px; font-size: 14px; line-height: 20px; }
+.ring-legend div { display: flex; align-items: center; gap: 8px; }
+.ring-legend i { width: 8px; height: 8px; border-radius: 999px; background: var(--accent); }
+.ring-legend i.off { background: #e0716c; }
+.review { display: grid; gap: 8px; }
+.review .r { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid var(--rule); border-radius: var(--r-md); }
+.review .who { display: flex; align-items: center; gap: 12px; font-size: 14px; line-height: 20px; font-weight: 500; }
+.review .av { width: 32px; height: 32px; border-radius: 999px; background: #e8ecee; display: grid; place-items: center; font-size: 14px; font-weight: 600; color: var(--muted); }
+.review .st { font-size: 12px; line-height: 16px; font-weight: 600; padding: 4px 8px; border-radius: 999px; background: #fff3e6; color: #9a5b12; white-space: nowrap; }
+.review .st.ok { background: var(--accent-soft); color: var(--accent-ink); }
+
+/* ---------- privacy & stack ---------- */
+.priv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px; align-items: start; }
+.facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; border-top: 1px solid var(--rule); }
+.facts li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 16px; padding-block: 24px; border-bottom: 1px solid var(--rule); }
+.facts .ico { width: 40px; height: 40px; border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-ink); display: grid; place-items: center; }
+.facts .ico svg { width: 24px; height: 24px; }
+.facts b { display: block; font-size: 16px; line-height: 24px; font-weight: 600; margin-bottom: 4px; }
+.stack { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 32px; }
+.stack div { display: flex; align-items: center; gap: 12px; padding: 16px; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-md); font-weight: 600; direction: ltr; justify-content: flex-end;
+  transition: transform .3s var(--ease), border-color .3s var(--ease); }
+.stack div:hover { transform: translateY(-2px); border-color: #c9cfd6; }
+.stack svg { width: 24px; height: 24px; flex: none; }
+.stack small { font-weight: 400; color: var(--muted); font-size: 12px; }
+
+/* ---------- faq ---------- */
+.faq-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 64px; align-items: start; }
+.faq { border-top: 1px solid var(--rule); }
+.faq details { border-bottom: 1px solid var(--rule); }
+.faq summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-block: 20px; min-height: 64px; font-size: 18px; line-height: 28px; font-weight: 500; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary svg { width: 20px; height: 20px; color: var(--muted); transition: transform .5s var(--ease); flex: none; }
+.faq details[open] summary svg { transform: rotate(45deg); }
+.faq details p { padding-bottom: 24px; color: var(--muted); max-width: 640px; }
+
+/* ---------- final cta + footer ---------- */
+.final { text-align: center; }
+.final .wrap { display: grid; justify-items: center; gap: 24px; }
+.final h2 { max-width: 680px; }
+.final p { max-width: 560px; color: var(--muted); }
+footer { border-top: 1px solid var(--rule); padding-block: 32px; }
+footer .wrap { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; font-size: 14px; line-height: 20px; color: var(--muted); }
+footer a { color: var(--ink); }
+
+/* ---------- responsive ---------- */
+@media (max-width: 1100px) {
+  .heading-1 { font-size: 48px; line-height: 48px; }
+  .heading-2 { font-size: 36px; line-height: 40px; }
+  .moment .line { font-size: 36px; line-height: 48px; }
+  .priv, .faq-grid { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+  .tile.w4, .tile.w2, .tile.w3 { grid-column: span 6; }
+}
+@media (max-width: 860px) {
+  :root { --pad: 24px; }
+  .nav ul { display: none; }
+  .steps, .versus { grid-template-columns: minmax(0, 1fr); }
+  .step { grid-template-rows: auto 1fr; } .step .shot { min-height: 216px; }
+  .app-grid { grid-template-columns: minmax(0, 1fr); }
+  main > section { min-height: 0; padding-block: 80px; }
+  .hero { min-height: 100svh !important; }
+}
+@media (max-width: 560px) {
+  :root { --pad: 16px; }
+  .heading-1 { font-size: 36px; line-height: 40px; }
+  .heading-2 { font-size: 30px; line-height: 36px; }
+  .heading-3 { font-size: 24px; line-height: 32px; }
+  .moment .line { font-size: 30px; line-height: 40px; }
+  .body-lg { font-size: 16px; line-height: 24px; }
+  .hero .actions { width: 100%; } .hero .actions .btn, .final .btn { width: 100%; }
+  .nav .bar { gap: 12px; } .nav .mark .full { display: none; } .nav .bar .btn-ghost { display: none; }
+  .app { padding: 16px; } .session { grid-template-columns: minmax(0, 1fr); }
+  .tile, .vs-card { padding: 24px; }
+  .ring-wrap { flex-direction: column; align-items: flex-start; }
+  .stack { grid-template-columns: minmax(0, 1fr); }
+  .ledger li { grid-template-columns: minmax(0, 1fr) auto; } .ledger li .t { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  [data-enter] > *, .hero .app-frame { opacity: 1 !important; transform: none !important; }
+  .cam .box, .cam .tag { opacity: 1; }
+  .cam .scan { display: none; }
+  .moment .w { color: #fff; } .moment .w.hl { color: var(--app-mint); }
+  html { scroll-behavior: auto; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">تخطَّ إلى المحتوى</a>
+
+<header class="nav">
+  <nav class="bar" aria-label="التنقل الرئيسي">
+    <a class="mark" href="#top" aria-label="نظام الحضور بالوجه، أعلى الصفحة"><span class="sq"><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M224,40V76a8,8,0,0,1-16,0V48H180a8,8,0,0,1,0-16h36A8,8,0,0,1,224,40Zm-8,132a8,8,0,0,0-8,8v28H180a8,8,0,0,0,0,16h36a8,8,0,0,0,8-8V180A8,8,0,0,0,216,172ZM76,208H48V180a8,8,0,0,0-16,0v36a8,8,0,0,0,8,8H76a8,8,0,0,0,0-16ZM40,84a8,8,0,0,0,8-8V48H76a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8V76A8,8,0,0,0,40,84Zm88,116a72,72,0,1,1,72-72A72.08,72.08,0,0,1,128,200Zm56-72a56,56,0,1,0-56,56A56.06,56.06,0,0,0,184,128Zm-68-12a12,12,0,1,0-12,12A12,12,0,0,0,116,116Zm36-12a12,12,0,1,0,12,12A12,12,0,0,0,152,104Zm-5.29,42c-3.81,3.37-12,6-18.71,6s-14.9-2.63-18.71-6a8,8,0,1,0-10.58,12c7.83,6.91,20.35,10,29.29,10s21.46-3.09,29.29-10a8,8,0,1,0-10.58-12Z"/></svg></span><span class="full">نظام الحضور بالوجه</span></a>
+    <ul>
+      <li><a href="#how">طريقة العمل</a></li>
+      <li><a href="#features">المزايا</a></li>
+      <li><a href="#privacy">الخصوصية</a></li>
+      <li><a href="#faq">الأسئلة</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main id="main">
+  <!-- 1. hero: the product itself, its real admin screen -->
+  <section class="hero" id="top" style="--h:2">
+    <div class="wrap">
+      <div class="hero-copy" data-enter>
+        <h1 class="heading-1"><span>نظام حضور وانصراف</span><span>بالتعرّف على الوجه</span></h1>
+        <p class="body-lg muted">كاميرا واحدة تسجّل وقت وصول كل موظف ووقت انصرافه، والمسؤول يعتمد صور الموظفين ويصدّر تقرير Excel فيه ورقتان: الحاضرون والغائبون.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="#how">شاهد طريقة العمل <span class="arrow"><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M224,128a8,8,0,0,1-8,8H59.31l58.35,58.34a8,8,0,0,1-11.32,11.32l-72-72a8,8,0,0,1,0-11.32l72-72a8,8,0,0,1,11.32,11.32L59.31,120H216A8,8,0,0,1,224,128Z"/></svg></span></a>
+        </div>
+        <p class="proof caption-1"><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z"/></svg> مشروع تخرج في علوم الحاسب، جامعة الملك خالد ٢٠٢٥</p>
+      </div>
+
+      <div class="app-frame" role="img" aria-label="لوحة المسؤول في النظام أثناء جلسة حضور: بث الكاميرا يتعرّف على موظف، وقائمة الحضور تتحدث">
+        <div class="app-top" aria-hidden="true"><div class="dots"><i></i><i></i><i></i></div><div class="url">127.0.0.1:8000</div></div>
+        <div class="app" aria-hidden="true">
+          <div class="app-head">
+            <div class="app-brand"><b>✓</b><span>لوحة المسؤول</span></div>
+            <span class="app-pill"><span class="live"></span>الجلسة تعمل · تسجيل الحضور</span>
+          </div>
+          <div class="app-grid">
+            <div class="app-card">
+              <h3>تسجيل الحضور بالكاميرا <small>استقبال الفرع</small></h3>
+              <div class="cam">
+                <img src="/static/face-scan.webp" alt="" width="1672" height="941">
+                <span class="scan"></span><span class="box"></span><span class="tag">فيصل الشهري · 07:58</span>
+              </div>
+              <div class="app-foot">
+                <div class="app-row"><span class="app-chip">الإيقاف 09:30</span><span class="app-chip">٧ صور معتمدة</span></div>
+                <span class="app-btn ghost">إنهاء الجلسة وحفظ السجل</span>
+              </div>
+            </div>
+            <div class="app-card">
+              <h3>سجل اليوم <small>الأحد</small></h3>
+              <ul class="ledger">
+                <li><span>تركي الغامدي</span><span class="st">حاضر</span><span class="t">07:41:09</span></li>
+                <li><span>ماجد العمري</span><span class="st">حاضر</span><span class="t">07:52:33</span></li>
+                <li class="new"><span>فيصل الشهري</span><span class="st">حاضر</span><span class="t">07:58:12</span></li>
+                <li><span>خالد الزهراني</span><span class="st">حاضر</span><span class="t">08:01:47</span></li>
+                <li><span>سلطان الحربي</span><span class="st">حاضر</span><span class="t">08:04:20</span></li>
+                <li><span>عبدالله القحطاني</span><span class="st off">لم يصل</span><span class="t">—</span></li>
+                <li><span>نايف الدوسري</span><span class="st off">لم يصل</span><span class="t">—</span></li>
+              </ul>
+              <div class="app-foot" style="margin-top:auto"><span class="app-btn">تحميل تقرير Excel</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. problem to solution -->
+  <section id="why" style="--h:1">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 class="heading-2">كشف التوقيع يسمح لأي موظف أن يوقّع عن زميله</h2>
+        <p class="body-lg">الكاميرا لا تقبل توقيعًا بالنيابة، ولا تحتاج من المسؤول أن يجمع الورق ويُدخله بيده آخر الأسبوع.</p>
+      </div>
+      <div class="versus">
+        <div class="vs-card">
+          <span class="label">كشف ورقي</span>
+          <div class="paper" aria-label="مثال كشف توقيع ورقي">
+            <div><span>تركي الغامدي</span><span>٧:٤٠</span><i class="sig">~~~</i></div>
+            <div><span>ماجد العمري</span><span>٧:٥٠</span><i class="sig">~~~</i></div>
+            <div class="dup"><span>عبدالله القحطاني</span><span>٧:٥٠</span><i class="sig">~~~</i></div>
+          </div>
+          <ul>
+            <li><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm64-88a8,8,0,0,1-8,8H128a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v48h48A8,8,0,0,1,192,128Z"/></svg><span>الوقت يكتبه الموظف بنفسه، فيُقرَّب ويُعدَّل.</span></li>
+            <li><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M244.8,150.4a8,8,0,0,1-11.2-1.6A51.6,51.6,0,0,0,192,128a8,8,0,0,1-7.37-4.89,8,8,0,0,1,0-6.22A8,8,0,0,1,192,112a24,24,0,1,0-23.24-30,8,8,0,1,1-15.5-4A40,40,0,1,1,219,117.51a67.94,67.94,0,0,1,27.43,21.68A8,8,0,0,1,244.8,150.4ZM190.92,212a8,8,0,1,1-13.84,8,57,57,0,0,0-98.16,0,8,8,0,1,1-13.84-8,72.06,72.06,0,0,1,33.74-29.92,48,48,0,1,1,58.36,0A72.06,72.06,0,0,1,190.92,212ZM128,176a32,32,0,1,0-32-32A32,32,0,0,0,128,176ZM72,120a8,8,0,0,0-8-8A24,24,0,1,1,87.24,82a8,8,0,1,0,15.5-4A40,40,0,1,0,37,117.51,67.94,67.94,0,0,0,9.6,139.19a8,8,0,1,0,12.8,9.61A51.6,51.6,0,0,1,64,128,8,8,0,0,0,72,120Z"/></svg><span>التوقيع عن زميل غائب لا يكشفه أحد.</span></li>
+            <li><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M156,208a8,8,0,0,1-8,8H120a8,8,0,0,1-8-8V152a8,8,0,0,1,16,0v48h20A8,8,0,0,1,156,208ZM92.65,145.49a8,8,0,0,0-11.16,1.86L68,166.24,54.51,147.35a8,8,0,1,0-13,9.3L58.17,180,41.49,203.35a8,8,0,0,0,13,9.3L68,193.76l13.49,18.89a8,8,0,0,0,13-9.3L77.83,180l16.68-23.35A8,8,0,0,0,92.65,145.49Zm98.94,25.82c-4-1.16-8.14-2.35-10.45-3.84-1.25-.82-1.23-1-1.12-1.9a4.54,4.54,0,0,1,2-3.67c4.6-3.12,15.34-1.72,19.82-.56a8,8,0,0,0,4.07-15.48c-2.11-.55-21-5.22-32.83,2.76a20.58,20.58,0,0,0-8.95,14.95c-2,15.88,13.65,20.41,23,23.11,12.06,3.49,13.12,4.92,12.78,7.59-.31,2.41-1.26,3.33-2.15,3.93-4.6,3.06-15.16,1.55-19.54.35A8,8,0,0,0,173.93,214a60.63,60.63,0,0,0,15.19,2c5.82,0,12.3-1,17.49-4.46a20.81,20.81,0,0,0,9.18-15.23C218,179,201.48,174.17,191.59,171.31ZM40,112V40A16,16,0,0,1,56,24h96a8,8,0,0,1,5.66,2.34l56,56A8,8,0,0,1,216,88v24a8,8,0,1,1-16,0V96H152a8,8,0,0,1-8-8V40H56v72a8,8,0,0,1-16,0ZM160,80h28.68L160,51.31Z"/></svg><span>المسؤول ينقل الكشف إلى Excel يدويًا.</span></li>
+          </ul>
+        </div>
+        <div class="vs-card after">
+          <span class="label">النظام</span>
+          <ul>
+            <li><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M224,40V76a8,8,0,0,1-16,0V48H180a8,8,0,0,1,0-16h36A8,8,0,0,1,224,40Zm-8,132a8,8,0,0,0-8,8v28H180a8,8,0,0,0,0,16h36a8,8,0,0,0,8-8V180A8,8,0,0,0,216,172ZM76,208H48V180a8,8,0,0,0-16,0v36a8,8,0,0,0,8,8H76a8,8,0,0,0,0-16ZM40,84a8,8,0,0,0,8-8V48H76a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8V76A8,8,0,0,0,40,84Zm88,116a72,72,0,1,1,72-72A72.08,72.08,0,0,1,128,200Zm56-72a56,56,0,1,0-56,56A56.06,56.06,0,0,0,184,128Zm-68-12a12,12,0,1,0-12,12A12,12,0,0,0,116,116Zm36-12a12,12,0,1,0,12,12A12,12,0,0,0,152,104Zm-5.29,42c-3.81,3.37-12,6-18.71,6s-14.9-2.63-18.71-6a8,8,0,1,0-10.58,12c7.83,6.91,20.35,10,29.29,10s21.46-3.09,29.29-10a8,8,0,1,0-10.58-12Z"/></svg><span><b class="title-3">الوقت من الكاميرا</b><br><span class="muted caption-2">يُسجَّل أول ظهور للوجه في الجلسة بالساعة والدقيقة والثانية.</span></span></li>
+            <li><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z"/></svg><span><b class="title-3">الوجه هو الهوية</b><br><span class="muted caption-2">يُطابَق مع صورة اعتمدها المسؤول، ومن لا يطابق يظهر «غير معروف».</span></span></li>
+            <li><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M156,208a8,8,0,0,1-8,8H120a8,8,0,0,1-8-8V152a8,8,0,0,1,16,0v48h20A8,8,0,0,1,156,208ZM92.65,145.49a8,8,0,0,0-11.16,1.86L68,166.24,54.51,147.35a8,8,0,1,0-13,9.3L58.17,180,41.49,203.35a8,8,0,0,0,13,9.3L68,193.76l13.49,18.89a8,8,0,0,0,13-9.3L77.83,180l16.68-23.35A8,8,0,0,0,92.65,145.49Zm98.94,25.82c-4-1.16-8.14-2.35-10.45-3.84-1.25-.82-1.23-1-1.12-1.9a4.54,4.54,0,0,1,2-3.67c4.6-3.12,15.34-1.72,19.82-.56a8,8,0,0,0,4.07-15.48c-2.11-.55-21-5.22-32.83,2.76a20.58,20.58,0,0,0-8.95,14.95c-2,15.88,13.65,20.41,23,23.11,12.06,3.49,13.12,4.92,12.78,7.59-.31,2.41-1.26,3.33-2.15,3.93-4.6,3.06-15.16,1.55-19.54.35A8,8,0,0,0,173.93,214a60.63,60.63,0,0,0,15.19,2c5.82,0,12.3-1,17.49-4.46a20.81,20.81,0,0,0,9.18-15.23C218,179,201.48,174.17,191.59,171.31ZM40,112V40A16,16,0,0,1,56,24h96a8,8,0,0,1,5.66,2.34l56,56A8,8,0,0,1,216,88v24a8,8,0,1,1-16,0V96H152a8,8,0,0,1-8-8V40H56v72a8,8,0,0,1-16,0ZM160,80h28.68L160,51.31Z"/></svg><span><b class="title-3">التقرير جاهز</b><br><span class="muted caption-2">ملف Excel فيه ورقة للحاضرين وورقة للغائبين بعد كل جلسة.</span></span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. how it works -->
+  <section id="how" style="--h:1">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 class="heading-2">ثلاث خطوات من التسجيل إلى التقرير</h2>
+        <p class="body-lg">الموظف يجهّز حسابه مرة واحدة، والمسؤول يشغّل الكاميرا كل صباح.</p>
+      </div>
+      <ol class="steps" style="list-style:none;margin:0;padding:0">
+        <li class="step">
+          <div class="shot">
+            <div class="frag" aria-hidden="true">
+              <div class="who"><span class="avatar">ف</span><div><b>فيصل الشهري</b><span>حساب موظف</span></div></div>
+              <div class="upload"><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40Zm0,16V158.75l-26.07-26.06a16,16,0,0,0-22.63,0l-20,20-44-44a16,16,0,0,0-22.62,0L40,149.37V56ZM40,172l52-52,80,80H40Zm176,28H194.63l-36-36,20-20L216,181.38V200ZM144,100a12,12,0,1,1,12,12A12,12,0,0,1,144,100Z"/></svg><span>ارفع صورة JPG أو PNG فيها وجهك</span></div>
+              <div class="fbtn">حفظ الصورة</div>
+            </div>
+          </div>
+          <div class="txt"><span class="num">الخطوة ١</span><h3 class="title-1">الموظف ينشئ حسابه ويرفع صورته</h3><p class="caption-2 muted">صورة واحدة واضحة فيها وجه واحد فقط، وإلا يرفضها النظام برسالة توضّح السبب.</p></div>
+        </li>
+        <li class="step">
+          <div class="shot">
+            <div class="frag" aria-hidden="true">
+              <div class="f-row"><div class="who"><span class="avatar">ف</span><div><b>فيصل الشهري</b><span>faisal.s</span></div></div><span class="pill">بانتظار الاعتماد</span></div>
+              <div class="f-row" style="gap:8px"><span class="fbtn" style="flex:1">اعتماد الصورة</span><span class="fbtn ghost" style="flex:1">حذف الصورة</span></div>
+            </div>
+          </div>
+          <div class="txt"><span class="num">الخطوة ٢</span><h3 class="title-1">المسؤول يراجع الصورة ويعتمدها</h3><p class="caption-2 muted">لا تدخل الكاميرا إلا الصور المعتمدة، وأي صورة بديلة تحتاج اعتمادًا جديدًا.</p></div>
+        </li>
+        <li class="step">
+          <div class="shot">
+            <div class="xls" aria-hidden="true">
+              <div class="xh"><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M156,208a8,8,0,0,1-8,8H120a8,8,0,0,1-8-8V152a8,8,0,0,1,16,0v48h20A8,8,0,0,1,156,208ZM92.65,145.49a8,8,0,0,0-11.16,1.86L68,166.24,54.51,147.35a8,8,0,1,0-13,9.3L58.17,180,41.49,203.35a8,8,0,0,0,13,9.3L68,193.76l13.49,18.89a8,8,0,0,0,13-9.3L77.83,180l16.68-23.35A8,8,0,0,0,92.65,145.49Zm98.94,25.82c-4-1.16-8.14-2.35-10.45-3.84-1.25-.82-1.23-1-1.12-1.9a4.54,4.54,0,0,1,2-3.67c4.6-3.12,15.34-1.72,19.82-.56a8,8,0,0,0,4.07-15.48c-2.11-.55-21-5.22-32.83,2.76a20.58,20.58,0,0,0-8.95,14.95c-2,15.88,13.65,20.41,23,23.11,12.06,3.49,13.12,4.92,12.78,7.59-.31,2.41-1.26,3.33-2.15,3.93-4.6,3.06-15.16,1.55-19.54.35A8,8,0,0,0,173.93,214a60.63,60.63,0,0,0,15.19,2c5.82,0,12.3-1,17.49-4.46a20.81,20.81,0,0,0,9.18-15.23C218,179,201.48,174.17,191.59,171.31ZM40,112V40A16,16,0,0,1,56,24h96a8,8,0,0,1,5.66,2.34l56,56A8,8,0,0,1,216,88v24a8,8,0,1,1-16,0V96H152a8,8,0,0,1-8-8V40H56v72a8,8,0,0,1-16,0ZM160,80h28.68L160,51.31Z"/></svg> Attendance_20251109.xlsx</div>
+              <table><tr><th>Name</th><th>Date</th><th>Time</th></tr>
+                <tr><td>Turki</td><td>2025-11-09</td><td>07:41:09</td></tr>
+                <tr><td>Majed</td><td>2025-11-09</td><td>07:52:33</td></tr>
+                <tr><td>Faisal</td><td>2025-11-09</td><td>07:58:12</td></tr></table>
+              <div class="tabs"><span class="on">Attendees</span><span>Absentees</span></div>
+            </div>
+          </div>
+          <div class="txt"><span class="num">الخطوة ٣</span><h3 class="title-1">الكاميرا تسجّل، والتقرير يُصدَّر</h3><p class="caption-2 muted">جلسة حضور صباحًا وجلسة انصراف مساءً، ثم تقرير Excel بضغطة واحدة.</p></div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- 4. the dealt moment: the tagline lights up word by word -->
+  <section class="moment" id="tagline" style="--h:1" aria-label="فكرة النظام">
+    <div class="wrap">
+      <p class="line" data-words>وجه الموظف هو بطاقة دوامه. <span class="hl">لا ورق يضيع،</span> ولا جهاز بصمة يُلمس، <span class="hl">ولا توقيع عن زميل.</span></p>
+    </div>
+  </section>
+
+  <!-- 5. features -->
+  <section id="features" style="--h:2">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 class="heading-2">حساب للمسؤول وحساب لكل موظف</h2>
+        <p class="body-lg">كل طرف يرى ما يخصه فقط: المسؤول يدير الجلسات والصور، والموظف يتابع دوامه.</p>
+      </div>
+      <div class="bento">
+        <article class="tile dark w4">
+          <div class="tt"><span class="ico"><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M208,56H180.28L166.65,35.56A8,8,0,0,0,160,32H96a8,8,0,0,0-6.65,3.56L75.71,56H48A24,24,0,0,0,24,80V192a24,24,0,0,0,24,24H208a24,24,0,0,0,24-24V80A24,24,0,0,0,208,56Zm8,136a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V80a8,8,0,0,1,8-8H80a8,8,0,0,0,6.66-3.56L100.28,48h55.43l13.63,20.44A8,8,0,0,0,176,72h32a8,8,0,0,1,8,8ZM128,88a44,44,0,1,0,44,44A44.05,44.05,0,0,0,128,88Zm0,72a28,28,0,1,1,28-28A28,28,0,0,1,128,160Z"/></svg></span><h3 class="title-1">جلسات الكاميرا من لوحة المسؤول</h3><p class="caption-2 muted">اختر نوع الجلسة وموقع الكاميرا ووقت إيقاف تلقائي بتوقيت السعودية، وشاهد البث وهو يتعرّف على الوجوه.</p></div>
+          <div class="session" aria-hidden="true">
+            <div class="fld"><span>نوع الجلسة</span><b>تسجيل الانصراف</b></div>
+            <div class="fld"><span>موقع الكاميرا</span><b>البوابة الشمالية</b></div>
+            <div class="fld"><span>وقت الإيقاف</span><b>16:15</b></div>
+          </div>
+        </article>
+        <article class="tile w2">
+          <div class="tt"><span class="ico"><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Zm-38.34-85.66a8,8,0,0,1,0,11.32l-48,48a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L116,164.69l42.34-42.35A8,8,0,0,1,169.66,122.34Z"/></svg></span><h3 class="title-1">ملخص أسبوع الموظف</h3><p class="caption-2 muted">نسبة الحضور من الأحد إلى اليوم، مع أوقات الوصول والانصراف.</p></div>
+          <div class="ring-wrap" aria-hidden="true">
+            <div class="ring" style="--p:80"><div><span><b>٨٠٪</b>الحضور</span></div></div>
+            <div class="ring-legend"><div><i></i>الحضور ٤ أيام</div><div><i class="off"></i>الغياب يوم واحد</div></div>
+          </div>
+        </article>
+        <article class="tile w3">
+          <div class="tt"><span class="ico"><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z"/></svg></span><h3 class="title-1">اعتماد الصور قبل استخدامها</h3><p class="caption-2 muted">المسؤول يعتمد الصورة أو يحذفها، ويبحث عن أي موظف بالاسم أو اسم المستخدم.</p></div>
+          <div class="review" aria-hidden="true">
+            <div class="r"><span class="who"><span class="av">م</span>ماجد العمري</span><span class="st ok">معتمدة</span></div>
+            <div class="r"><span class="who"><span class="av">ع</span>عبدالله القحطاني</span><span class="st">بانتظار الاعتماد</span></div>
+          </div>
+        </article>
+        <article class="tile w3">
+          <div class="tt"><span class="ico"><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M156,208a8,8,0,0,1-8,8H120a8,8,0,0,1-8-8V152a8,8,0,0,1,16,0v48h20A8,8,0,0,1,156,208ZM92.65,145.49a8,8,0,0,0-11.16,1.86L68,166.24,54.51,147.35a8,8,0,1,0-13,9.3L58.17,180,41.49,203.35a8,8,0,0,0,13,9.3L68,193.76l13.49,18.89a8,8,0,0,0,13-9.3L77.83,180l16.68-23.35A8,8,0,0,0,92.65,145.49Zm98.94,25.82c-4-1.16-8.14-2.35-10.45-3.84-1.25-.82-1.23-1-1.12-1.9a4.54,4.54,0,0,1,2-3.67c4.6-3.12,15.34-1.72,19.82-.56a8,8,0,0,0,4.07-15.48c-2.11-.55-21-5.22-32.83,2.76a20.58,20.58,0,0,0-8.95,14.95c-2,15.88,13.65,20.41,23,23.11,12.06,3.49,13.12,4.92,12.78,7.59-.31,2.41-1.26,3.33-2.15,3.93-4.6,3.06-15.16,1.55-19.54.35A8,8,0,0,0,173.93,214a60.63,60.63,0,0,0,15.19,2c5.82,0,12.3-1,17.49-4.46a20.81,20.81,0,0,0,9.18-15.23C218,179,201.48,174.17,191.59,171.31ZM40,112V40A16,16,0,0,1,56,24h96a8,8,0,0,1,5.66,2.34l56,56A8,8,0,0,1,216,88v24a8,8,0,1,1-16,0V96H152a8,8,0,0,1-8-8V40H56v72a8,8,0,0,1-16,0ZM160,80h28.68L160,51.31Z"/></svg></span><h3 class="title-1">تقرير Excel بورقتين</h3><p class="caption-2 muted">ورقة Attendees بالاسم والتاريخ ووقت الوصول، وورقة Absentees لمن لم يظهر في الجلسة.</p></div>
+          <div class="review" aria-hidden="true">
+            <div class="r"><span class="who">Attendees</span><span class="st ok">٣ موظفين</span></div>
+            <div class="r"><span class="who">Absentees</span><span class="st">موظف واحد</span></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. privacy and the stack -->
+  <section id="privacy" style="--h:1">
+    <div class="wrap priv">
+      <div>
+        <div class="sec-head" style="margin-bottom:0">
+          <h2 class="heading-2">يعمل على جهازك، وبياناته تبقى عندك</h2>
+          <p class="body-lg">لا خدمة سحابية ولا رفع للصور. النظام يعمل على الجهاز المتصل بالكاميرا.</p>
+        </div>
+        <div class="stack">
+          <div><small>المحرك</small> Python <svg viewBox="0 0 24 24" fill="#3776AB" aria-hidden="true"><path d="M11.858 0c-.978.005-1.913.088-2.736.234C6.7.662 6.26 1.558 6.26 3.21v2.182h5.725v.727H4.111c-1.664 0-3.121 1-3.577 2.903-.526 2.181-.549 3.542 0 5.82.407 1.694 1.379 2.902 3.043 2.902h1.969v-2.616c0-1.89 1.635-3.557 3.576-3.557h5.72c1.591 0 2.862-1.31 2.862-2.91v-5.45c0-1.553-1.309-2.718-2.863-2.977A18 18 0 0 0 11.858 0M8.762 1.755c.591 0 1.074.491 1.074 1.095 0 .601-.483 1.087-1.074 1.087A1.08 1.08 0 0 1 7.688 2.85c0-.604.48-1.095 1.074-1.095m9.656 4.364v2.543c0 1.971-1.671 3.63-3.577 3.63H9.122c-1.566 0-2.862 1.34-2.862 2.91v5.452c0 1.551 1.349 2.464 2.862 2.91 1.813.532 3.55.628 5.72 0 1.44-.418 2.862-1.258 2.862-2.91V18.47h-5.719v-.727h8.582c1.664 0 2.284-1.16 2.862-2.903.598-1.793.573-3.518 0-5.819-.41-1.656-1.196-2.903-2.862-2.903zm-3.216 13.807a1.08 1.08 0 0 1 1.074 1.088c0 .604-.48 1.094-1.074 1.094-.592 0-1.075-.49-1.075-1.094 0-.601.483-1.088 1.075-1.088"/></svg></div>
+          <div><small>الرؤية</small> OpenCV <svg viewBox="0 0 24 24" fill="#5C3EE8" aria-hidden="true"><path d="M11.8992.8525C8.735.8525 6.17 3.4175 6.17 6.5817c0 2.102 1.1321 3.9398 2.8198 4.9366l1.6412-2.7849c.0411-.0699.0176-.1593-.0495-.2048-.6233-.4227-1.0328-1.137-1.0328-1.947 0-1.298 1.0524-2.3504 2.3505-2.3504 1.2981 0 2.3505 1.0524 2.3505 2.3505 0 .8098-.4095 1.5242-1.0328 1.947-.0671.0454-.0907.1348-.0495.2047l1.6414 2.785c1.6878-.9969 2.8199-2.8346 2.8199-4.9367 0-3.1642-2.5653-5.7292-5.7295-5.7292zm-6.17 10.8366C2.565 11.6891 0 14.2541 0 17.4183c0 3.1642 2.565 5.7292 5.7292 5.7292 3.1798 0 5.8074-2.6995 5.7275-5.8762H8.2313c-.0847 0-.1513.0717-.1519.1564-.0082 1.266-1.0644 2.3411-2.3502 2.3411-1.2981 0-2.3505-1.0524-2.3505-2.3505 0-1.2982 1.0524-2.3505 2.3505-2.3505.34 0 .663.0724.9547.2022.0713.0318.1566.0077.1962-.0595l1.6464-2.7935c-.8273-.4636-1.7815-.7279-2.7973-.7279zm15.4424.7614l-1.6366 2.7878c-.041.07-.0172.1594.05.2048.624.4217 1.0348 1.1354 1.0363 1.9452.0022 1.298-1.0483 2.352-2.3465 2.3542-1.298.0023-2.3523-1.0482-2.3545-2.3462-.0015-.8098.4068-1.5248 1.0294-1.9486.067-.0457.0905-.1353.0492-.2051l-1.6464-2.7818c-1.6859.9998-2.8146 2.8394-2.811 4.9415.0056 3.1641 2.575 5.7248 5.7393 5.7192 3.1641-.0054 5.7246-2.575 5.7192-5.7392-.0037-2.1022-1.139-3.938-2.8284-4.9318z"/></svg></div>
+          <div><small>الخادم</small> FastAPI <svg viewBox="0 0 24 24" fill="#009688" aria-hidden="true"><path d="M12 .0387C5.3729.0384.0003 5.3931 0 11.9988c-.001 6.6066 5.372 11.9628 12 11.9625 6.628.0003 12.001-5.3559 12-11.9625-.0003-6.6057-5.3729-11.9604-12-11.96m-.829 5.4153h7.55l-7.5805 5.3284h5.1828L5.279 18.5436q2.9466-6.5444 5.892-13.0896"/></svg></div>
+          <div><small>البيانات</small> SQLite <svg viewBox="0 0 24 24" fill="#003B57" aria-hidden="true"><path d="M21.678.521c-1.032-.92-2.28-.55-3.513.544a8.71 8.71 0 0 0-.547.535c-2.109 2.237-4.066 6.38-4.674 9.544.237.48.422 1.093.544 1.561a13.044 13.044 0 0 1 .164.703s-.019-.071-.096-.296l-.05-.146a1.689 1.689 0 0 0-.033-.08c-.138-.32-.518-.995-.686-1.289-.143.423-.27.818-.376 1.176.484.884.778 2.4.778 2.4s-.025-.099-.147-.442c-.107-.303-.644-1.244-.772-1.464-.217.804-.304 1.346-.226 1.478.152.256.296.698.422 1.186.286 1.1.485 2.44.485 2.44l.017.224a22.41 22.41 0 0 0 .056 2.748c.095 1.146.273 2.13.5 2.657l.155-.084c-.334-1.038-.47-2.399-.41-3.967.09-2.398.642-5.29 1.661-8.304 1.723-4.55 4.113-8.201 6.3-9.945-1.993 1.8-4.692 7.63-5.5 9.788-.904 2.416-1.545 4.684-1.931 6.857.666-2.037 2.821-2.912 2.821-2.912s1.057-1.304 2.292-3.166c-.74.169-1.955.458-2.362.629-.6.251-.762.337-.762.337s1.945-1.184 3.613-1.72C21.695 7.9 24.195 2.767 21.678.521m-18.573.543A1.842 1.842 0 0 0 1.27 2.9v16.608a1.84 1.84 0 0 0 1.835 1.834h9.418a22.953 22.953 0 0 1-.052-2.707c-.006-.062-.011-.141-.016-.2a27.01 27.01 0 0 0-.473-2.378c-.121-.47-.275-.898-.369-1.057-.116-.197-.098-.31-.097-.432 0-.12.015-.245.037-.386a9.98 9.98 0 0 1 .234-1.045l.217-.028c-.017-.035-.014-.065-.031-.097l-.041-.381a32.8 32.8 0 0 1 .382-1.194l.2-.019c-.008-.016-.01-.038-.018-.053l-.043-.316c.63-3.28 2.587-7.443 4.8-9.791.066-.069.133-.128.198-.194Z"/></svg></div>
+        </div>
+      </div>
+      <ul class="facts">
+        <li><span class="ico"><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M208,136H48a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V152A16,16,0,0,0,208,136Zm0,64H48V152H208v48Zm0-160H48A16,16,0,0,0,32,56v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V56A16,16,0,0,0,208,40Zm0,64H48V56H208v48ZM192,80a12,12,0,1,1-12-12A12,12,0,0,1,192,80Zm0,96a12,12,0,1,1-12-12A12,12,0,0,1,192,176Z"/></svg></span><div><b>قاعدة بيانات محلية</b><p class="caption-2 muted">الحسابات وصور الموظفين وسجلات الحضور في ملف SQLite على الجهاز، والخادم يعمل على localhost.</p></div></li>
+        <li><span class="ico"><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M208,56H180.28L166.65,35.56A8,8,0,0,0,160,32H96a8,8,0,0,0-6.65,3.56L75.71,56H48A24,24,0,0,0,24,80V192a24,24,0,0,0,24,24H208a24,24,0,0,0,24-24V80A24,24,0,0,0,208,56Zm8,136a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V80a8,8,0,0,1,8-8H80a8,8,0,0,0,6.66-3.56L100.28,48h55.43l13.63,20.44A8,8,0,0,0,176,72h32a8,8,0,0,1,8,8ZM128,88a44,44,0,1,0,44,44A44.05,44.05,0,0,0,128,88Zm0,72a28,28,0,1,1,28-28A28,28,0,0,1,128,160Z"/></svg></span><div><b>إطارات الكاميرا لا تُحفظ</b><p class="caption-2 muted">النظام يقرأ البث ليتعرّف على الوجوه ثم يتركه، ويحفظ وقت الحضور فقط.</p></div></li>
+        <li><span class="ico"><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M128,112a28,28,0,0,0-8,54.83V184a8,8,0,0,0,16,0V166.83A28,28,0,0,0,128,112Zm0,40a12,12,0,1,1,12-12A12,12,0,0,1,128,152Zm80-72H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96ZM208,208H48V96H208V208Z"/></svg></span><div><b>كلمات مرور مشفّرة</b><p class="caption-2 muted">تُحفظ بخوارزمية scrypt، وكلمة المرور ١٢ حرفًا على الأقل، والجلسة تنتهي بعد ٨ ساعات.</p></div></li>
+        <li><span class="ico"><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M208,40H48A16,16,0,0,0,32,56v56c0,52.72,25.52,84.67,46.93,102.19,23.06,18.86,46,25.26,47,25.53a8,8,0,0,0,4.2,0c1-.27,23.91-6.67,47-25.53C198.48,196.67,224,164.72,224,112V56A16,16,0,0,0,208,40Zm0,72c0,37.07-13.66,67.16-40.6,89.42A129.3,129.3,0,0,1,128,223.62a128.25,128.25,0,0,1-38.92-21.81C61.82,179.51,48,149.3,48,112l0-56,160,0ZM82.34,141.66a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32l-56,56a8,8,0,0,1-11.32,0Z"/></svg></span><div><b>صورة الموظف خاصة</b><p class="caption-2 muted">لا يراها إلا صاحبها والمسؤول، ولا تُطابَق إلا بعد اعتمادها.</p></div></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 7. faq -->
+  <section id="faq" style="--h:1">
+    <div class="wrap faq-grid">
+      <div class="sec-head">
+        <h2 class="heading-2">أسئلة قبل التجربة</h2>
+        <p class="body-lg">ما لم تجد جوابه هنا، راسلني على البريد.</p>
+        <p class="caption-1" dir="ltr" style="text-align:right">s7.bayoud@gmail.com</p>
+      </div>
+      <div class="faq">
+        <details><summary>هل يحتاج النظام إنترنت؟ <svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"/></svg></summary><p>لا. يعمل على جهاز واحد متصل بالكاميرا، وتفتح لوحة التحكم من المتصفح على نفس الجهاز.</p></details>
+        <details><summary>كم كاميرا يدعم؟ <svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"/></svg></summary><p>كاميرا واحدة لكل جهاز في النسخة الحالية، مع حقل لموقع الكاميرا يظهر في السجل والتقرير.</p></details>
+        <details><summary>ماذا لو تشابه موظفان؟ <svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"/></svg></summary><p>النظام يختار أقرب وجه معتمد بشرط ألا تتجاوز المسافة حدًا محددًا (0.48 افتراضيًا ويمكن تعديله). من لا يطابق أحدًا يظهر «غير معروف»، ويبقى على المسؤول مراجعة السجلات.</p></details>
+        <details><summary>ماذا لو لم يسجّل الموظف حضوره؟ <svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"/></svg></summary><p>يظهر غائبًا في السجل وفي ورقة Absentees. والانصراف لا يُسجَّل إلا لمن سجّل حضوره في نفس اليوم.</p></details>
+        <details><summary>أين تُحفظ صور الموظفين؟ <svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"/></svg></summary><p>في قاعدة البيانات المحلية على الجهاز، صورة مرجعية واحدة لكل موظف. أما إطارات البث فلا تُحفظ.</p></details>
+        <details><summary>هل يناسب منشأتي كما هو؟ <svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"/></svg></summary><p>النسخة الحالية مشروع تخرج جاهز للتجربة على فريق صغير. إن احتجت كاميرات أكثر أو ربطًا بنظام الموارد البشرية، أرسل لي احتياجك.</p></details>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>صمّمه وبرمجه سعد آل بيوض القحطاني · علوم الحاسب، جامعة الملك خالد</span>
+    <span><a href="#top">أعلى الصفحة</a></span>
+  </div>
+</footer>
+
+<script>
+(() => {
+  // the tagline moment: each word lights up as it crosses a line at 60% of the screen
+  const line = document.querySelector('[data-words]');
+  if (!line) return;
+  const wrapWords = (node) => {
+    [...node.childNodes].forEach((n) => {
+      if (n.nodeType === 3) {
+        const frag = document.createDocumentFragment();
+        n.textContent.split(/(\s+)/).forEach((part) => {
+          if (!part) return;
+          if (/^\s+$/.test(part)) { frag.append(part); return; }
+          const s = document.createElement('span'); s.className = 'w' + (node.classList && node.classList.contains('hl') ? ' hl' : ''); s.textContent = part; frag.append(s);
+        });
+        n.replaceWith(frag);
+      } else if (n.nodeType === 1) wrapWords(n);
+    });
+  };
+  wrapWords(line);
+  const words = [...line.querySelectorAll('.w')];
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { words.forEach((w) => w.classList.add('on')); return; }
+  let ticking = false;
+  const update = () => {
+    ticking = false;
+    const trigger = innerHeight * 0.6;
+    const r = line.getBoundingClientRect();
+    const progress = Math.min(1, Math.max(0, (trigger - r.top) / Math.max(1, r.height + innerHeight * 0.15)));
+    const lit = Math.round(progress * words.length);
+    words.forEach((w, i) => w.classList.toggle('on', i < lit));
+  };
+  addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+  addEventListener('resize', update);
+  update();
+})();
+</script>
+</body>
+</html>
